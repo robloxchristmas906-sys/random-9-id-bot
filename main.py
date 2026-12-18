@@ -1,7 +1,9 @@
+```python
 import os
 import random
 import asyncio
 import threading
+import logging
 
 from flask import Flask
 from telegram import Update, ReplyKeyboardMarkup
@@ -12,6 +14,13 @@ from telegram.ext import (
     ContextTypes,
     filters
 )
+
+logging.basicConfig(
+    format="%(asctime)s - %(name)s - %(levelname)s - %(message)s",
+    level=logging.INFO
+)
+
+logger = logging.getLogger(__name__)
 
 TOKEN = os.getenv("BOT_TOKEN")
 MY_ID = os.getenv("MY_ID")
@@ -24,6 +33,7 @@ app = Flask(__name__)
 @app.route("/")
 def home():
     return "Random 9 ID Bot is running! 🤖"
+
 
 keyboard = ReplyKeyboardMarkup(
     [["🔄 Другой ID"]],
@@ -56,15 +66,21 @@ async def send_id(update, context):
         reply_markup=keyboard
     )
 
-    await context.bot.send_message(
-        chat_id=MY_ID,
-        text=(
-            "🔔 Выдан новый ID!\n\n"
-            f"👤 Имя: {name}\n"
-            f"📱 Username: {username}\n"
-            f"🎲 ID: {user_id}"
+    try:
+        await context.bot.send_message(
+            chat_id=int(MY_ID),
+            text=(
+                "🔔 Выдан новый ID!\n\n"
+                f"👤 Имя: {name}\n"
+                f"📱 Username: {username}\n"
+                f"🎲 ID: {user_id}"
+            )
         )
-    )
+
+        logger.info("Уведомление владельцу успешно отправлено!")
+
+    except Exception:
+        logger.exception("ОШИБКА ОТПРАВКИ УВЕДОМЛЕНИЯ ВЛАДЕЛЬЦУ!")
 
 
 async def message(update: Update, context: ContextTypes.DEFAULT_TYPE):
@@ -84,9 +100,7 @@ async def message(update: Update, context: ContextTypes.DEFAULT_TYPE):
         )
 
 
-telegram_app.add_handler(
-    CommandHandler("start", start)
-)
+telegram_app.add_handler(CommandHandler("start", start))
 
 telegram_app.add_handler(
     MessageHandler(filters.TEXT & ~filters.COMMAND, message)
@@ -97,6 +111,8 @@ async def run_bot():
     await telegram_app.initialize()
     await telegram_app.start()
     await telegram_app.updater.start_polling()
+
+    logger.info("TELEGRAM BOT SUCCESSFULLY STARTED!")
 
     await asyncio.Event().wait()
 
@@ -115,3 +131,4 @@ if __name__ == "__main__":
         host="0.0.0.0",
         port=int(os.environ.get("PORT", 10000))
     )
+```
