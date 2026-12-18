@@ -1,66 +1,117 @@
 import os
 import random
+import asyncio
 import threading
-import requests
+
 from flask import Flask
 from telegram import Update, ReplyKeyboardMarkup
-from telegram.ext import Application, CommandHandler, MessageHandler, ContextTypes, filters
+from telegram.ext import (
+    Application,
+    CommandHandler,
+    MessageHandler,
+    ContextTypes,
+    filters
+)
 
 TOKEN = os.getenv("BOT_TOKEN")
 MY_ID = os.getenv("MY_ID")
+
+if not TOKEN or not MY_ID:
+    raise ValueError("BOT_TOKEN или MY_ID не настроены!")
 
 app = Flask(__name__)
 
 @app.route("/")
 def home():
-    return "Random 9 ID Bot is running!"
-
-telegram_app = Application.builder().token(TOKEN).build()
+    return "Random 9 ID Bot is running! 🤖"
 
 keyboard = ReplyKeyboardMarkup(
     [["🔄 Другой ID"]],
     resize_keyboard=True
 )
 
+telegram_app = Application.builder().token(TOKEN).build()
+
+
 async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
     context.user_data["waiting_name"] = True
+
     await update.message.reply_text(
-        "👋 Привет! Как тебя называть?\n"
+        "👋 Привет!\n\n"
+        "Как тебя называть?\n"
         "Настоящее имя указывать необязательно!"
     )
 
+
 async def send_id(update, context):
     user_id = random.randint(100000000, 999999999)
+
     name = context.user_data.get("name", "Неизвестно")
+
+    username = update.effective_user.username
+    username = f"@{username}" if username else "Нет username"
 
     await update.message.reply_text(
         f"🎲 Ваш ID: {user_id}",
         reply_markup=keyboard
     )
 
-    if MY_ID:
-        await context.bot.send_message(
-            chat_id=MY_ID,
-            text=f"🔔 Новый ID!\n👤 Имя: {name}\n🎲 ID: {user_id}"
+    await context.bot.send_message(
+        chat_id=MY_ID,
+        text=(
+            "🔔 Выдан новый ID!\n\n"
+            f"👤 Имя: {name}\n"
+            f"📱 Username: {username}\n"
+            f"🎲 ID: {user_id}"
         )
+    )
+
 
 async def message(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    if context.user_data.get("waiting_name"):
-        context.user_data["name"] = update.message.text
-        context.user_data["waiting_name"] = False
+    text = update.message.text
 
-    await send_id(update, context)
+    if context.user_data.get("waiting_name"):
+        context.user_data["name"] = text
+        context.user_data["waiting_name"] = False
+        await send_id(update, context)
+
+    elif text == "🔄 Другой ID":
+        await send_id(update, context)
+
+    else:
+        await update.message.reply_text(
+            "Нажми кнопку 🔄 Другой ID, чтобы получить новый номер."
+        )
+
+
+telegram_app.add_handler(
+    CommandHandler("start", start)
+)
+
+telegram_app.add_handler(
+    MessageHandler(filters.TEXT & ~filters.COMMAND, message)
+)
+
 
 async def run_bot():
     await telegram_app.initialize()
     await telegram_app.start()
     await telegram_app.updater.start_polling()
 
+    await asyncio.Event().wait()
+
+
 def start_bot():
-    import asyncio
     asyncio.run(run_bot())
 
-telegram_app.add_handler(CommandHandler("start", start))
-telegram_app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, message))
 
-threading.Thread(target=start_bot, daemon=True).start()
+if __name__ == "__main__":
+    threading.Thread(
+        target=start_bot,
+        daemon=True
+    ).start()
+
+    app.run(
+        host="0.0.0.0",
+        port=int(os.environ.get("PORT", 10000))
+    )
